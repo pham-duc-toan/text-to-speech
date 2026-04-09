@@ -1,0 +1,48 @@
+x-base-config: &base-config
+  volumes:
+    - ./:/workspace
+    - huggingface_cache:/root/.cache/huggingface
+    - ./output_audio:/workspace/output_audio
+    - uv_cache:/root/.cache/uv
+    - pip_cache:/root/.cache/pip
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    - VIENEU_PORT=${VIENEU_PORT:-5000}
+    - VIENEU_HOST=0.0.0.0
+    - VIENEU_API_KEYS=${VIENEU_API_KEYS:-}
+    - VIENEU_RATE_LIMIT_RPM=${VIENEU_RATE_LIMIT_RPM:-60}
+    - HF_HOME=${HF_HOME:-/root/.cache/huggingface}
+    - PYTHONUNBUFFERED=1
+    - PHONEMIZER_ESPEAK_LIBRARY=/usr/lib/x86_64-linux-gnu/libespeak-ng.so.1
+  stdin_open: true
+  tty: true
+  ports:
+    - "${VIENEU_PORT:-5000}:5000"
+  command: ["uv", "run", "python", "api/VieNeu-TTS/main.py"]
+
+services:
+  # ========================================================
+  # GPU Profile
+  # ========================================================
+  gpu:
+    <<: *base-config
+    profiles: ["gpu"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.gpu
+      target: dev
+    container_name: vieneu-tts-gpu-dev
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  huggingface_cache:
+  uv_cache:
+  pip_cache:

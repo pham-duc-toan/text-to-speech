@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+**/__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+
+# Git
+.git/
+.github/
+.gitignore
+
+# Virtual environments
+.venv/
+venv/
+
+# Output / temp
+output_audio/
+outputs/
+*.log
+*.tmp
+.cache/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Env
+.env
+.env.local
+
+# Audio (trừ samples)
+*.wav
+!src/vieneu/assets/samples/*.wav
+!examples/audio_ref/*.wav
+
+# Không cần trong container
+node_modules/
+finetune/
+docs/
+tests/
+client/
+apps/
