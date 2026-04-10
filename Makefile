@@ -1,14 +1,16 @@
 SHELL := /bin/bash
 
-.PHONY: help setup-gpu setup-cpu demo docker-gpu check clean
+.PHONY: help setup-gpu setup-cpu demo docker-build-serve docker-push-serve check clean api-up api-up-gpu api-down api-logs
 
 help:
 	@echo "Targets:"
 	@echo "  make check       - check toolchain (python>=3.12, uv, espeak, docker, gpu, .env...)"
 	@echo "  make setup      - setup environment (uv sync)"
-	@echo "  make run        - run Gradio UI (alias for 'make demo')"
-	@echo "  make stream     - run Web Stream UI (CPU GGUF)"
 	@echo "  make docker-gpu - run docker compose --profile gpu (auto-create .env if needed)"
+	@echo "  make api-up     - start API server (CPU, detached)"
+	@echo "  make api-up-gpu - start API server (GPU, detached)"
+	@echo "  make api-down   - stop API server"
+	@echo "  make api-logs   - tail API server logs"
 	@echo "  make clean       - clean artifacts (.venv, cache, ...)"
 	@echo "  make uv          - install uv (standalone)"
 	@echo "  make espeak      - install eSpeak NG (standalone)"
@@ -120,16 +122,22 @@ run: demo
 stream:
 	uv run vieneu-stream
 
-# --- Docker (auto-create .env if missing) ---
-docker-gpu:
-	@set -euo pipefail; \
-	if [ ! -f .env ] && [ -f .env.example ]; then \
-	  cp .env.example .env; \
-	  echo ">> Created .env from .env.example"; \
-	fi; \
-	docker compose -f docker/docker-compose.yml --profile gpu up
+# --- API Docker ---
+api-up:
+	@if [ ! -f api/VieNeu-TTS/.env ]; then cp api/VieNeu-TTS/.env.example api/VieNeu-TTS/.env; echo ">> Created api/VieNeu-TTS/.env from .env.example"; fi
+	docker compose -f api/VieNeu-TTS/docker-compose.yml --profile cpu up --build -d
 
-# --- Docker Serve (Remote Mode) ---
+api-up-gpu:
+	@if [ ! -f api/VieNeu-TTS/.env ]; then cp api/VieNeu-TTS/.env.example api/VieNeu-TTS/.env; echo ">> Created api/VieNeu-TTS/.env from .env.example"; fi
+	docker compose -f api/VieNeu-TTS/docker-compose.yml --profile gpu up --build -d
+
+api-down:
+	docker compose -f api/VieNeu-TTS/docker-compose.yml --profile cpu --profile gpu down
+
+api-logs:
+	docker logs vieneu-api-cpu -f 2>/dev/null || docker logs vieneu-api-gpu -f
+
+# --- Docker Serve (Remote Mode / LMDeploy) ---
 docker-build-serve:
 	docker build -t pnnbao/vieneu-tts:serve -f docker/Dockerfile.serve .
 

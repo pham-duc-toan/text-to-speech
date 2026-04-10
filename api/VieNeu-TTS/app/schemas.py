@@ -4,23 +4,6 @@ from typing import Optional, List
 from pydantic import BaseModel, Field
 
 
-class InitRequest(BaseModel):
-    """Initialize or switch TTS engine."""
-    mode: str = Field("turbo", description="turbo | turbo_gpu | standard | fast | remote | xpu")
-    backbone_repo: Optional[str] = Field(None, description="HuggingFace repo or local path")
-    backbone_device: str = "cpu"
-    codec_repo: Optional[str] = None
-    codec_device: str = "cpu"
-    decoder_repo: Optional[str] = None
-    encoder_repo: Optional[str] = None
-    hf_token: Optional[str] = None
-    memory_util: float = Field(0.3, ge=0.0, le=1.0, description="GPU memory util for LMDeploy")
-    tp: int = Field(1, ge=1, description="Tensor parallel size")
-    enable_prefix_caching: bool = False
-    enable_triton: bool = True
-    backend: str = Field("standard", description="turbo_gpu backend: standard | lmdeploy")
-
-
 class SynthesizeRequest(BaseModel):
     """Text-to-speech with preset voice."""
     text: str = Field(..., min_length=1, max_length=10000)

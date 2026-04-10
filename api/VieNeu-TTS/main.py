@@ -1,9 +1,21 @@
 """VieNeu TTS API — entrypoint."""
 
 from app import create_app
-from app.config import HOST, PORT, API_KEYS, RATE_LIMIT_RPM, logger
+from app.config import HOST, PORT, API_KEYS, RATE_LIMIT_RPM, MODEL_MODE, logger
+from app.engine import init_from_config
 
 app = create_app()
+
+
+@app.on_event("startup")
+async def startup():
+    logger.info("Loading model on startup (mode=%s)...", MODEL_MODE)
+    try:
+        init_from_config()
+    except Exception as e:
+        logger.error("Failed to load model on startup: %s", e)
+        logger.warning("Server running but engine not loaded. Use POST /api/tts/init to load manually.")
+
 
 if __name__ == "__main__":
     import uvicorn

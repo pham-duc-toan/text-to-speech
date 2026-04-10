@@ -1,89 +1,89 @@
 # VieNeu TTS API
 
-Single FastAPI server — auth, rate limiting, structured logging, Swagger UI.
+FastAPI server — model auto-load on startup, auth, rate limiting, Swagger UI.
 
 ## Cấu trúc
 
 ```
 api/VieNeu-TTS/
 ├── app/
-│   ├── __init__.py        # App factory (create_app)
-│   ├── config.py          # Env config, logger
-│   ├── auth.py            # API key dependency
-│   ├── middleware.py       # Request logging + rate limit
-│   ├── engine.py          # TTS engine state + helpers
-│   ├── schemas.py         # Pydantic request models
+│   ├── __init__.py        # App factory
+│   ├── config.py          # Env config
+│   ├── auth.py            # API key auth
+│   ├── middleware.py       # Logging + rate limit
+│   ├── engine.py          # TTS engine state + auto-init
+│   ├── schemas.py         # Pydantic models
 │   └── routers/
-│       ├── engine.py      # /health, /init, /cleanup, /shutdown
+│       ├── engine.py      # /health
 │       ├── voices.py      # /voices, /voices/{id}, /encode
 │       ├── synthesis.py   # /synthesize, /synthesize/clone, /synthesize/batch
 │       ├── streaming.py   # /stream, /stream/clone
 │       ├── lora.py        # /lora/load, /lora/unload
 │       └── utilities.py   # /extract-url
-├── main.py                # Entrypoint
-├── Dockerfile             # Multi-stage: cpu / gpu targets
-├── docker-compose.yml     # CPU + GPU profiles
-├── .dockerignore
+├── main.py
+├── Dockerfile
+├── docker-compose.yml
 └── requirements.txt
 ```
 
-## Chạy bằng Docker (khuyến nghị)
-
-Có 2 target: `cpu` và `gpu`. Chọn theo phần cứng máy bạn.
-
-### Cách 1: docker compose (đơn giản nhất)
+## Quick Start
 
 ```bash
-# Chạy tất cả lệnh từ thư mục GỐC project (chứa pyproject.toml)
+# Linux / macOS (make)
+make api-up          # CPU
+make api-up-gpu      # GPU
+make api-down        # Stop
+make api-logs        # Logs
 
-# ── CPU (turbo mode, chạy trên mọi máy) ──
-docker compose -f api/VieNeu-TTS/docker-compose.yml --profile cpu up --build
-
-# ── GPU (cần NVIDIA GPU + nvidia-container-toolkit) ──
-docker compose -f api/VieNeu-TTS/docker-compose.yml --profile gpu up --build
-```
-
-Truyền env vars:
-
-```bash
-# Qua -e
-docker compose -f api/VieNeu-TTS/docker-compose.yml --profile cpu up --build \
-  -e VIENEU_API_KEYS="key1,key2"
-
-# Hoặc tạo file .env ở thư mục gốc project
-echo 'VIENEU_API_KEYS=my-secret-key' >> .env
-echo 'VIENEU_RATE_LIMIT_RPM=30' >> .env
-docker compose -f api/VieNeu-TTS/docker-compose.yml --profile cpu up --build
-```
-
-### Cách 2: docker build + run (linh hoạt hơn)
-
-```bash
-# Build (từ thư mục gốc project)
-docker build -f api/VieNeu-TTS/Dockerfile --target cpu -t vieneu-api:cpu .
-docker build -f api/VieNeu-TTS/Dockerfile --target gpu -t vieneu-api:gpu .
-
-# Run CPU — không auth
-docker run -p 5000:5000 \
-  -v hf_cache:/root/.cache/huggingface \
-  vieneu-api:cpu
-
-# Run CPU — có auth + rate limit
-docker run -p 5000:5000 \
-  -e VIENEU_API_KEYS="my-key-1,my-key-2" \
-  -e VIENEU_RATE_LIMIT_RPM=30 \
-  -e VIENEU_LOG_LEVEL=DEBUG \
-  -v hf_cache:/root/.cache/huggingface \
-  vieneu-api:cpu
-
-# Run GPU
-docker run --gpus all -p 5000:5000 \
-  -e VIENEU_API_KEYS="my-key" \
-  -v hf_cache:/root/.cache/huggingface \
-  vieneu-api:gpu
+# Windows PowerShell
+.\api\VieNeu-TTS\api.ps1 up        # CPU
+.\api\VieNeu-TTS\api.ps1 up-gpu    # GPU
+.\api\VieNeu-TTS\api.ps1 down      # Stop
+.\api\VieNeu-TTS\api.ps1 logs      # Logs
 ```
 
 Swagger UI: http://localhost:5000/docs
+
+## Biến môi trường
+
+| Biến | Mặc định | Mô tả |
+|------|----------|-------|
+| `VIENEU_MODE` | `turbo` | `turbo`, `turbo_gpu`, `standard`, `fast`, `remote`, `xpu` |
+| `VIENEU_BACKBONE` | _(auto)_ | HuggingFace repo hoặc local path |
+| `VIENEU_BACKBONE_DEVICE` | `cpu` | `cpu`, `cuda`, `mps`, `gpu` |
+| `VIENEU_CODEC` | _(auto)_ | Codec repo (standard/fast) |
+| `VIENEU_CODEC_DEVICE` | `cpu` | Device cho codec |
+| `VIENEU_DECODER` | _(auto)_ | Decoder repo (turbo) |
+| `VIENEU_ENCODER` | _(auto)_ | Encoder repo (turbo) |
+| `VIENEU_BACKEND` | `standard` | turbo_gpu backend: `standard` / `lmdeploy` |
+| `HF_TOKEN` | | HuggingFace token |
+| `VIENEU_API_KEYS` | _(open access)_ | API keys, phân cách dấu phẩy |
+| `VIENEU_RATE_LIMIT_RPM` | `60` | Request/phút per key |
+| `VIENEU_PORT` | `5000` | Port |
+| `VIENEU_LOG_LEVEL` | `INFO` | Log level |
+
+Model tự load khi container start. Không cần gọi init.
+
+---
+
+## API Endpoints
+
+| Method | Path | Mô tả |
+|--------|------|--------|
+| GET | `/api/tts/health` | Trạng thái engine |
+| GET | `/api/tts/voices` | Danh sách giọng preset |
+| GET | `/api/tts/voices/{id}` | Chi tiết giọng |
+| POST | `/api/tts/synthesize` | Text → WAV |
+| POST | `/api/tts/synthesize/clone` | Voice cloning TTS |
+| POST | `/api/tts/synthesize/batch` | Batch TTS |
+| POST | `/api/tts/stream` | Stream audio |
+| POST | `/api/tts/stream/clone` | Stream + voice cloning |
+| POST | `/api/tts/encode` | Encode reference audio → codes |
+| POST | `/api/tts/lora/load` | Load LoRA adapter |
+| POST | `/api/tts/lora/unload` | Unload LoRA |
+| POST | `/api/tts/extract-url` | Trích xuất text từ URL |
+
+---
 
 ### Volume quan trọng
 
@@ -110,17 +110,22 @@ VIENEU_API_KEYS="key1,key2" VIENEU_RATE_LIMIT_RPM=30 python main.py
 
 | Biến | Mặc định | Mô tả |
 |------|----------|-------|
-| `VIENEU_API_KEYS` | _(trống = open access)_ | API keys, phân cách dấu phẩy |
+| `VIENEU_MODE` | `turbo` | Engine mode: `turbo`, `turbo_gpu`, `standard`, `fast`, `remote`, `xpu` |
+| `VIENEU_BACKBONE` | _(auto)_ | HuggingFace repo hoặc local path. Trống = dùng default của mode |
+| `VIENEU_BACKBONE_DEVICE` | `cpu` | `cpu`, `cuda`, `mps`, `gpu` |
+| `VIENEU_CODEC` | _(auto)_ | Codec repo (cho standard/fast) |
+| `VIENEU_CODEC_DEVICE` | `cpu` | Device cho codec |
+| `VIENEU_DECODER` | _(auto)_ | Decoder repo (cho turbo) |
+| `VIENEU_ENCODER` | _(auto)_ | Encoder repo (cho turbo) |
+| `VIENEU_BACKEND` | `standard` | Backend cho turbo_gpu: `standard` hoặc `lmdeploy` |
+| `HF_TOKEN` | _(trống)_ | HuggingFace token cho private repos |
+| `VIENEU_API_KEYS` | _(trống = open)_ | API keys, phân cách dấu phẩy |
 | `VIENEU_RATE_LIMIT_RPM` | `60` | Request/phút per key. `0` = tắt |
 | `VIENEU_HOST` | `0.0.0.0` | Bind host |
 | `VIENEU_PORT` | `5000` | Bind port |
-| `VIENEU_LOG_LEVEL` | `INFO` | Log level (DEBUG, INFO, WARNING, ERROR) |
+| `VIENEU_LOG_LEVEL` | `INFO` | Log level |
 
-Ví dụ chạy với auth:
-
-```bash
-VIENEU_API_KEYS="my-secret-key-1,my-secret-key-2" python main.py
-```
+Model được tải tự động khi server start. `/api/tts/init` vẫn dùng được để switch model runtime.
 
 ## Authentication
 
@@ -468,3 +473,174 @@ curl -X POST http://localhost:5000/api/tts/extract-url \
 | 429 | Rate limit exceeded |
 | 500 | Lỗi server / inference |
 | 503 | Engine chưa khởi tạo |
+
+
+## API Reference
+
+### `GET /api/tts/health`
+
+```json
+{
+  "status": "ok",
+  "engine_loaded": true,
+  "mode": "turbo",
+  "backbone": "pnnbao-ump/VieNeu-TTS-v2-Turbo-GGUF",
+  "codec": ""
+}
+```
+
+### `GET /api/tts/voices`
+
+```json
+[
+  {"id": "Tuyen", "name": "Tuyên (nam miền Bắc)"},
+  {"id": "Ly", "name": "Ly (nữ miền Bắc)"}
+]
+```
+
+### `GET /api/tts/voices/{voice_id}`
+
+```json
+{"id": "Tuyen", "text": "Xin chào...", "codes_length": 512}
+```
+
+### `POST /api/tts/synthesize`
+
+```json
+{
+  "text": "Xin chào Việt Nam",
+  "voice_id": "Tuyen",
+  "temperature": 0.4,
+  "top_k": 50,
+  "max_chars": 256,
+  "silence_p": 0.15,
+  "crossfade_p": 0.0,
+  "skip_normalize": false,
+  "apply_watermark": true
+}
+```
+
+Response: `audio/wav`. Headers: `X-Inference-Time`, `X-Audio-Duration`.
+
+### `POST /api/tts/synthesize/clone` (multipart/form-data)
+
+| Field | Type | Mô tả |
+|-------|------|--------|
+| `text` | string | Văn bản cần đọc |
+| `ref_audio` | file | Audio mẫu 3-5 giây |
+| `ref_text` | string | Transcript audio mẫu |
+| `temperature` | float | 0.4 |
+| `top_k` | int | 50 |
+
+Response: `audio/wav`
+
+### `POST /api/tts/synthesize/batch`
+
+```json
+{
+  "texts": ["Câu một.", "Câu hai."],
+  "voice_id": "Tuyen",
+  "temperature": 1.0,
+  "top_k": 50,
+  "max_batch_size": 4
+}
+```
+
+Response: `audio/wav` (combined)
+
+### `POST /api/tts/stream`
+
+```json
+{"text": "Đoạn văn dài...", "voice_id": "Tuyen"}
+```
+
+Response: `audio/wav` chunked stream
+
+### `POST /api/tts/stream/clone` (multipart/form-data)
+
+Giống `/synthesize/clone`, response là stream.
+
+### `POST /api/tts/encode` (multipart/form-data)
+
+Upload `audio` file → `{"codes": [...], "length": 512}`
+
+### `POST /api/tts/lora/load`
+
+```json
+{"lora_repo_id": "user/my-lora", "hf_token": null}
+```
+
+### `POST /api/tts/lora/unload`
+
+No body. Response: `{"status": "ok", "unloaded": true}`
+
+### `POST /api/tts/extract-url`
+
+```json
+{"url": "https://example.com/article", "max_chars": 5000}
+```
+
+Response: `{"title": "...", "text": "...", "char_count": 1234, "truncated": false}`
+
+---
+
+## Ví dụ curl
+
+```bash
+# Health
+curl http://localhost:5000/api/tts/health
+
+# Voices
+curl http://localhost:5000/api/tts/voices
+
+# Synthesize
+curl -X POST http://localhost:5000/api/tts/synthesize \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Xin chào Việt Nam", "voice_id": "Tuyen"}' \
+  -o output.wav
+
+# Voice cloning
+curl -X POST http://localhost:5000/api/tts/synthesize/clone \
+  -F "text=Xin chào" \
+  -F "ref_audio=@reference.wav" \
+  -F "ref_text=Nội dung audio mẫu" \
+  -o cloned.wav
+
+# Stream
+curl -X POST http://localhost:5000/api/tts/stream \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Đoạn văn dài..."}' \
+  -o stream.wav
+
+# Batch
+curl -X POST http://localhost:5000/api/tts/synthesize/batch \
+  -H "Content-Type: application/json" \
+  -d '{"texts": ["Câu một.", "Câu hai."], "voice_id": "Tuyen"}' \
+  -o batch.wav
+
+# Encode reference
+curl -X POST http://localhost:5000/api/tts/encode \
+  -F "audio=@reference.wav"
+
+# LoRA
+curl -X POST http://localhost:5000/api/tts/lora/load \
+  -H "Content-Type: application/json" \
+  -d '{"lora_repo_id": "user/my-lora"}'
+
+# Extract URL
+curl -X POST http://localhost:5000/api/tts/extract-url \
+  -H "Content-Type: application/json" \
+  -d '{"url": "https://vnexpress.net"}'
+```
+
+## HTTP Status Codes
+
+| Code | Ý nghĩa |
+|------|---------|
+| 200 | OK |
+| 400 | Request không hợp lệ |
+| 401 | API key sai/thiếu |
+| 404 | Voice không tìm thấy |
+| 429 | Rate limit |
+| 500 | Lỗi server |
+| 503 | Engine chưa load xong |

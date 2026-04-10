@@ -11,6 +11,8 @@ from typing import Optional
 import numpy as np
 from fastapi import HTTPException, UploadFile
 
+from .config import logger
+
 # ── Mutable singleton state ──────────────────────────────────────────────────
 
 tts = None
@@ -18,6 +20,104 @@ current_mode: str = ""
 current_backbone: str = ""
 current_codec: str = ""
 model_loaded: bool = False
+
+
+# ── Auto-init from config ────────────────────────────────────────────────────
+
+def init_from_config():
+    """Load engine using env-var config. Called once at startup."""
+    from .config import (
+        MODEL_MODE, MODEL_BACKBONE, MODEL_BACKBONE_DEVICE,
+        MODEL_CODEC, MODEL_CODEC_DEVICE, MODEL_DECODER,
+        MODEL_ENCODER, MODEL_HF_TOKEN, MODEL_BACKEND,
+    )
+    init_engine(
+        mode=MODEL_MODE,
+        backbone_repo=MODEL_BACKBONE or None,
+        backbone_device=MODEL_BACKBONE_DEVICE,
+        codec_repo=MODEL_CODEC or None,
+        codec_device=MODEL_CODEC_DEVICE,
+        decoder_repo=MODEL_DECODER or None,
+        encoder_repo=MODEL_ENCODER or None,
+        hf_token=MODEL_HF_TOKEN or None,
+        backend=MODEL_BACKEND,
+    )
+
+
+def init_engine(
+    mode: str = "turbo",
+    backbone_repo: Optional[str] = None,
+    backbone_device: str = "cpu",
+    codec_repo: Optional[str] = None,
+    codec_device: str = "cpu",
+    decoder_repo: Optional[str] = None,
+    encoder_repo: Optional[str] = None,
+    hf_token: Optional[str] = None,
+    memory_util: float = 0.3,
+    tp: int = 1,
+    enable_prefix_caching: bool = False,
+    enable_triton: bool = True,
+    backend: str = "standard",
+):
+    """Initialize or switch the TTS engine."""
+    global tts, current_mode, current_backbone, current_codec, model_loaded
+
+    # Cleanup previous
+    if tts is not None:
+        if hasattr(tts, "close"):
+            tts.close()
+        tts = None
+        cleanup_gpu()
+
+    from vieneu import Vieneu
+
+    kw: dict = {}
+
+    if mode == "turbo":
+        if backbone_repo: kw["backbone_repo"] = backbone_repo
+        if decoder_repo:  kw["decoder_repo"] = decoder_repo
+        if encoder_repo:  kw["encoder_repo"] = encoder_repo
+        kw["device"] = backbone_device
+        if hf_token: kw["hf_token"] = hf_token
+
+    elif mode == "turbo_gpu":
+        if backbone_repo: kw["backbone_repo"] = backbone_repo
+        if decoder_repo:  kw["decoder_repo"] = decoder_repo
+        kw["device"] = backbone_device
+        kw["backend"] = backend
+        if hf_token: kw["hf_token"] = hf_token
+
+    elif mode == "standard":
+        if backbone_repo: kw["backbone_repo"] = backbone_repo
+        kw["backbone_device"] = backbone_device
+        if codec_repo: kw["codec_repo"] = codec_repo
+        kw["codec_device"] = codec_device
+        if hf_token: kw["hf_token"] = hf_token
+
+    elif mode in ("fast", "gpu"):
+        if backbone_repo: kw["backbone_repo"] = backbone_repo
+        kw["backbone_device"] = backbone_device
+        if codec_repo: kw["codec_repo"] = codec_repo
+        kw["codec_device"] = codec_device
+        kw["memory_util"] = memory_util
+        kw["tp"] = tp
+        kw["enable_prefix_caching"] = enable_prefix_caching
+        kw["enable_triton"] = enable_triton
+        if hf_token: kw["hf_token"] = hf_token
+
+    elif mode in ("remote", "api"):
+        if backbone_repo: kw["api_base"] = backbone_repo
+
+    elif mode == "xpu":
+        if backbone_repo: kw["backbone_repo"] = backbone_repo
+
+    logger.info("Initializing engine: mode=%s", mode)
+    tts = Vieneu(mode=mode, **kw)
+    current_mode = mode
+    current_backbone = backbone_repo or ""
+    current_codec = codec_repo or ""
+    model_loaded = True
+    logger.info("Engine ready: mode=%s", mode)
 
 
 # ── Guards ────────────────────────────────────────────────────────────────────
@@ -32,8 +132,11 @@ def ensure_engine():
 def resolve_voice(voice_id: Optional[str]):
     if not voice_id or tts is None:
         return None
+    # Support slug IDs via voices router
+    from .routers.voices import _resolve_slug
     try:
-        return tts.get_preset_voice(voice_id)
+        original = _resolve_slug(voice_id)
+        return tts.get_preset_voice(original)
     except Exception:
         return None
 

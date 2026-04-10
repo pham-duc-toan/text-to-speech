@@ -1,13 +1,8 @@
 x-common: &common
   env_file:
-    - path: ../../.env
-      required: false
+    - .env
   environment:
     - VIENEU_HOST=0.0.0.0
-    - VIENEU_PORT=5000
-    - VIENEU_API_KEYS=${VIENEU_API_KEYS:-}
-    - VIENEU_RATE_LIMIT_RPM=${VIENEU_RATE_LIMIT_RPM:-60}
-    - VIENEU_LOG_LEVEL=${VIENEU_LOG_LEVEL:-INFO}
     - HF_HOME=/root/.cache/huggingface
     - PYTHONUNBUFFERED=1
     - PHONEMIZER_ESPEAK_LIBRARY=/usr/lib/x86_64-linux-gnu/libespeak-ng.so.1
@@ -18,7 +13,6 @@ x-common: &common
   restart: unless-stopped
 
 services:
-  # ── CPU (turbo mode) ──────────────────────────────────────────────────────
   cpu:
     <<: *common
     profiles: ["cpu"]
@@ -29,7 +23,6 @@ services:
     container_name: vieneu-api-cpu
     image: vieneu-api:cpu
 
-  # ── GPU (all modes) ──────────────────────────────────────────────────────
   gpu:
     <<: *common
     profiles: ["gpu"]
